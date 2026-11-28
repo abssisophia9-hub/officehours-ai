@@ -29,7 +29,7 @@ EXPECTED = [
     ("answer_too_long", "answer_too_long", "1", "answer_length"),
     ("kill_switch_off", "disabled", "0", "kill_switch"),
     ("external_flag_off", "flag_off", "0", "flag_off"),
-    ("demo_mode_off", "demo_off", "0", "demo_off"),
+    ("demo_mode_off", "passed", "2", "-"),
     ("provider_off", "provider_off", "0", "provider_off"),
     ("free_tier_ack_off", "ack_off", "0", "ack_off"),
 ]

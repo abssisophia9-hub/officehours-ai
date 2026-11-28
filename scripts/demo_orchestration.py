@@ -575,11 +575,11 @@ def run_scenarios() -> list[dict]:
             _once(
                 "demo_mode_off",
                 "What does stack pop return?",
-                None,
+                _verified(),
                 _strong(),
                 overrides={"OFFICEHOURS_DEMO": "false"},
-                expect_calls=0,
-                kind="retrieval",
+                expect_calls=2,
+                kind="checked",
             )
         )
         rows.append(

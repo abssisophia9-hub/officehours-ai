@@ -3,9 +3,9 @@ Ask Triage agent entrypoints — custom-trained models only.
 
 Analyzer / Matcher / Synthesizer use trained local models. The study-agent
 answer check is the one prompted call. It stays off unless
-``OFFICEHOURS_ALLOW_EXTERNAL_LLM`` and ``OFFICEHOURS_DEMO`` are both true
-and ``OFFICEHOURS_LLM_PROVIDER`` is ``gemini`` or ``claude``. Unset means
-the check stays off. Gemini also requires ``OFFICEHOURS_GEMINI_FREE_TIER_ACK``.
+``OFFICEHOURS_ALLOW_EXTERNAL_LLM`` is true and ``OFFICEHOURS_LLM_PROVIDER``
+is ``gemini`` or ``claude``. Unset means the check stays off. Gemini also
+requires ``OFFICEHOURS_GEMINI_FREE_TIER_ACK``. Demo mode is not required.
 Provider selection happens only in ``verify_course_answer``. Claude still
 uses ``_complete_claude``. Gemini uses the REST helper in ``gemini_client``.
 """
@@ -24,7 +24,6 @@ from app.ai.analyzer_agent import analyze_with_classifier
 from app.ai.gemini_client import DailyQuotaError, RateLimitExhausted
 from app.ai.matcher_model import match_with_model
 from app.ai.synthesizer_model import synthesize_with_model
-from app.services.demo_mode import demo_mode
 
 logger = logging.getLogger("officehours.answer_check")
 
@@ -280,21 +279,15 @@ def verify_course_answer(
 ) -> AnswerCheckResult:
     """Ask whether one of the chunks answers the question.
 
-    The HTTP call happens only when external calls and demo mode are both on
-    and a provider is selected. An injected ``client`` skips provider selection
-    so tests can exercise the shared quote check. Invalid output, a quote that
-    is not in the cited chunk, an unknown chunk id, and transport errors all
-    fail closed. Transport errors are retried once. Gemini 429/503 retries
-    happen inside that client and then fail closed.
+    The HTTP call happens only when external calls are on and a provider is
+    selected. Demo mode is not required. An injected ``client`` skips provider
+    selection so tests can exercise the shared quote check. Invalid output, a
+    quote that is not in the cited chunk, an unknown chunk id, and transport
+    errors all fail closed. Transport errors are retried once. Gemini 429/503
+    retries happen inside that client and then fail closed.
     """
     if not _external_llm_allowed():
         return AnswerCheckResult(outcome="flag_off", called=False)
-    if not demo_mode():
-        logger.warning(
-            "Refusing the answer check: OFFICEHOURS_ALLOW_EXTERNAL_LLM is on "
-            "while OFFICEHOURS_DEMO is off. Course material will not be sent."
-        )
-        return AnswerCheckResult(outcome="demo_off", called=False)
 
     if client is not None:
         active = client

@@ -269,10 +269,8 @@ def _truthy(name: str) -> bool:
 
 
 def _model_calls_allowed() -> bool:
-    """External flag and demo mode. A blocked flag spends nothing."""
-    from app.services.demo_mode import demo_mode
-
-    return _truthy("OFFICEHOURS_ALLOW_EXTERNAL_LLM") and demo_mode()
+    """External flag. Demo mode is not required. A blocked flag spends nothing."""
+    return _truthy("OFFICEHOURS_ALLOW_EXTERNAL_LLM")
 
 
 def _provider_ready(answer_checker: AnswerCheckClient | None) -> bool:

@@ -70,8 +70,8 @@ _FREE_TIER_WARNING = (
     "Gemini free tier is selected (OFFICEHOURS_LLM_PROVIDER=gemini). "
     "Google may use prompts to improve its products. "
     "Only synthetic demo data may be sent. "
-    "The check also requires OFFICEHOURS_GEMINI_FREE_TIER_ACK=true, "
-    "OFFICEHOURS_ALLOW_EXTERNAL_LLM=true, and OFFICEHOURS_DEMO=true."
+    "The check also requires OFFICEHOURS_GEMINI_FREE_TIER_ACK=true "
+    "and OFFICEHOURS_ALLOW_EXTERNAL_LLM=true."
 )
 
 _request_times: list[float] = []
