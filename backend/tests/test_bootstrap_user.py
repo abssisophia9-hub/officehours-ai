@@ -1,45 +1,36 @@
-"""One real login, with demo mode off and no demo catalog."""
+"""Real logins only. Demo mode stays off for this test and is restored after it."""
 
 import os
 from pathlib import Path
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["OFFICEHOURS_CLUSTERING_BACKEND"] = "lexical"
-os.environ["OFFICEHOURS_DEMO"] = "false"
 
 from app.database.session import Base, SessionLocal, engine
 from app.models.auth import Course, CourseMembership, User
 from app.services.auth_service import verify_password
 from app.services.demo_mode import demo_mode
-from scripts.bootstrap_user import (
-    COURSE_CODE,
-    COURSE_TERM,
-    EMAIL,
-    IT_COMMAND,
-    ROLE,
-    bootstrap_user,
-    main,
-)
+from scripts.bootstrap_user import ACCOUNTS, COURSES, IT_COMMAND, TERM, main
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "bootstrap_user.py"
-PASSWORD = "bootstrap-test-pass"
 
 
 def setup_function():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    os.environ["OFFICEHOURS_DEMO"] = "false"
 
 
-def test_script_does_not_reference_demo_seed():
+def test_script_does_not_seed_demo_accounts():
     text = SCRIPT.read_text(encoding="utf-8")
     assert "ensure_demo_accounts" not in text
     assert "seed_ml_demo" not in text
     assert "OFFICEHOURS_DEMO" not in text
 
 
-def test_bootstrap_creates_abssi_and_one_enrollment(capsys, monkeypatch):
+def test_bootstrap_creates_both_people_and_roles_with_demo_off(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("OFFICEHOURS_DEMO", "false")
+    upload = tmp_path / "peer_notes"
+    monkeypatch.setattr("app.services.peer_notes_service.STORAGE_ROOT", upload)
 
     def refuse_demo_seed(*_args, **_kwargs):
         raise AssertionError("demo seed must not run")
@@ -47,75 +38,56 @@ def test_bootstrap_creates_abssi_and_one_enrollment(capsys, monkeypatch):
     monkeypatch.setattr(
         "app.services.demo_accounts.ensure_demo_accounts",
         refuse_demo_seed,
-        raising=False,
     )
     monkeypatch.setattr(
         "app.services.ml_demo_seed.seed_ml_demo",
         refuse_demo_seed,
-        raising=False,
     )
 
-    assert main(["--password", PASSWORD]) == 0
-    captured = capsys.readouterr()
-    assert PASSWORD not in captured.out
-    assert PASSWORD not in captured.err
-    assert IT_COMMAND in captured.out
-    assert demo_mode() is False
-    assert os.environ["OFFICEHOURS_DEMO"] == "false"
-
-    db = SessionLocal()
-    try:
-        users = db.query(User).all()
-        assert [user.email for user in users] == [EMAIL]
-        assert verify_password(PASSWORD, users[0].password_hash)
-        assert users[0].password_hash != PASSWORD
-        courses = db.query(Course).all()
-        assert len(courses) == 1
-        assert courses[0].code == COURSE_CODE
-        assert courses[0].term == COURSE_TERM
-        memberships = db.query(CourseMembership).all()
-        assert len(memberships) == 1
-        assert memberships[0].user_id == users[0].id
-        assert memberships[0].course_id == courses[0].id
-        assert memberships[0].role == ROLE
-    finally:
-        db.close()
-
-    assert bootstrap_user(PASSWORD) == "updated"
-    db = SessionLocal()
-    try:
-        assert db.query(User).count() == 1
-        assert db.query(Course).count() == 1
-        assert db.query(CourseMembership).count() == 1
-    finally:
-        db.close()
-
-
-def test_password_from_env_is_not_printed(capsys, monkeypatch):
-    monkeypatch.setenv("OFFICEHOURS_DEMO", "false")
-    monkeypatch.setenv("OFFICEHOURS_BOOTSTRAP_PASSWORD", "env-secret-pass")
     assert main([]) == 0
     captured = capsys.readouterr()
-    assert "env-secret-pass" not in captured.out
-    assert "env-secret-pass" not in captured.err
+    assert demo_mode() is False
+    assert os.environ["OFFICEHOURS_DEMO"] == "false"
     assert IT_COMMAND in captured.out
+    assert upload.is_dir()
+    assert os.access(upload, os.W_OK)
+    assert f"upload directory: {upload}" in captured.out
+
     db = SessionLocal()
     try:
-        user = db.query(User).one()
-        assert user.email == EMAIL
-        assert verify_password("env-secret-pass", user.password_hash)
-        assert db.query(CourseMembership).count() == 1
+        users = {user.email: user for user in db.query(User).all()}
+        assert set(users) == {spec["email"] for spec in ACCOUNTS}
+        courses = {
+            (course.code, course.term): course
+            for course in db.query(Course).all()
+        }
+        assert set(courses) == {(code, TERM) for code in COURSES}
+        for spec in ACCOUNTS:
+            user = users[spec["email"]]
+            assert user.display_name == spec["display_name"]
+            assert verify_password(spec["password"], user.password_hash)
+            assert spec["password"] in captured.out
+            assert spec["email"] in captured.out
+            for code, role in spec["roles"]:
+                membership = (
+                    db.query(CourseMembership)
+                    .filter(
+                        CourseMembership.user_id == user.id,
+                        CourseMembership.course_id == courses[(code, TERM)].id,
+                    )
+                    .one()
+                )
+                assert membership.role == role
+                assert f"{role} {code}" in captured.out
+        assert db.query(CourseMembership).count() == 3
     finally:
         db.close()
 
-
-def test_missing_password_prints_the_command_and_creates_nothing(capsys, monkeypatch):
-    monkeypatch.delenv("OFFICEHOURS_BOOTSTRAP_PASSWORD", raising=False)
-    assert main([]) == 2
-    captured = capsys.readouterr()
-    assert captured.out.strip() == IT_COMMAND
+    assert main([]) == 0
     db = SessionLocal()
     try:
-        assert db.query(User).count() == 0
+        assert db.query(User).count() == 2
+        assert db.query(Course).count() == 2
+        assert db.query(CourseMembership).count() == 3
     finally:
         db.close()
