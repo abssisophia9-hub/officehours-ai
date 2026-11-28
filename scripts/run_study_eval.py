@@ -136,8 +136,6 @@ def _refuse_live(provider: str) -> str | None:
         )
     if not _truthy("OFFICEHOURS_ALLOW_EXTERNAL_LLM"):
         return "OFFICEHOURS_ALLOW_EXTERNAL_LLM must be true. Refusing to call a model."
-    if not _truthy("OFFICEHOURS_DEMO"):
-        return "OFFICEHOURS_DEMO must be true. Course material will not be sent."
     if provider == "gemini":
         if not _truthy("OFFICEHOURS_GEMINI_FREE_TIER_ACK"):
             return (

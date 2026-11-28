@@ -8,7 +8,8 @@ export OFFICEHOURS_CLUSTERING_BACKEND="${OFFICEHOURS_CLUSTERING_BACKEND:-lexical
 export OFFICEHOURS_DEMO="${OFFICEHOURS_DEMO:-true}"
 # Study Agent calls a provider only when that provider is selected.
 # Gemini also needs the free-tier acknowledgement and GEMINI_API_KEY.
-# A key by itself stays retrieval-only. Demo off refuses the call.
+# A key by itself stays retrieval-only. An explicit
+# OFFICEHOURS_ALLOW_EXTERNAL_LLM is kept when demo mode is off.
 if [[ -z "${OFFICEHOURS_ALLOW_EXTERNAL_LLM+x}" ]]; then
   if [[ ( "${OFFICEHOURS_DEMO}" == "true" || "${OFFICEHOURS_DEMO}" == "1" ) \
       && "${OFFICEHOURS_LLM_PROVIDER:-}" == "gemini" \

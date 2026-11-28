@@ -374,18 +374,27 @@ def test_flag_off_matches_retrieval_and_does_not_call(monkeypatch):
     assert "notes.pdf, p. 3, chunk 2" in response.answer
 
 
-def test_demo_off_with_external_on_does_not_call(monkeypatch, caplog):
+def test_demo_off_with_external_on_still_calls(monkeypatch, caplog):
     monkeypatch.setenv("OFFICEHOURS_ALLOW_EXTERNAL_LLM", "true")
     monkeypatch.setenv("OFFICEHOURS_DEMO", "false")
-    client = ScriptedClient([])
+    client = ScriptedClient(
+        [
+            {
+                "answerable": True,
+                "supporting_chunk_id": 11,
+                "answer": "It returns the top value.",
+                "quote": "returns the top value.",
+            },
+            {"supports": True},
+        ]
+    )
     records = []
     with caplog.at_level("WARNING", logger="officehours.answer_check"):
         response = _ask(monkeypatch, client, [_hit()], records)
-    assert client.calls == []
-    assert records[0]["outcome"] == "demo_off"
-    assert response.answer.startswith("Based on professor-approved course knowledge")
-    assert "The stack pop returns the top value." in response.answer
-    assert caplog.text.count("OFFICEHOURS_DEMO is off") == 1
+    assert len(client.calls) == 2
+    assert records[0]["outcome"] == "passed"
+    assert "returns the top value." in response.answer
+    assert "OFFICEHOURS_DEMO is off" not in caplog.text
     assert SECRET not in caplog.text
 
 
@@ -492,19 +501,30 @@ def test_only_three_chunks_are_sent(monkeypatch):
     assert "delta chunk text" not in client.calls[0]["user"]
 
 
-def test_direct_verify_refuses_when_demo_is_off(monkeypatch, caplog):
+def test_direct_verify_calls_when_demo_is_off(monkeypatch, caplog):
     monkeypatch.setenv("OFFICEHOURS_ALLOW_EXTERNAL_LLM", "true")
     monkeypatch.setenv("OFFICEHOURS_DEMO", "false")
-    client = ScriptedClient([])
+    client = ScriptedClient(
+        [
+            {
+                "answerable": True,
+                "supporting_chunk_id": 11,
+                "answer": "alpha",
+                "quote": "alpha",
+            }
+        ]
+    )
     with caplog.at_level("WARNING", logger="officehours.answer_check"):
         result = verify_course_answer(
             "What does stack pop return?",
             [{"chunk_id": 11, "file": "notes.pdf", "page": 3, "text": "alpha", "course_id": 4242}],
             client=client,
         )
-    assert client.calls == []
-    assert result.outcome == "demo_off"
-    assert result.called is False
+    assert len(client.calls) == 1
+    assert result.outcome == "passed"
+    assert result.called is True
+    assert result.quote == "alpha"
+    assert "OFFICEHOURS_DEMO is off" not in caplog.text
 
 
 def test_complete_reads_model_from_the_environment_and_hides_the_key(monkeypatch, caplog):
@@ -1088,12 +1108,23 @@ def test_allow_off_does_not_call_gemini(monkeypatch):
     assert response.answer.startswith("Based on professor-approved course knowledge")
 
 
-def test_demo_off_does_not_call_gemini(monkeypatch):
+def test_demo_off_still_calls_gemini(monkeypatch, caplog):
     _gemini_env(monkeypatch, demo="false")
-    records = []
-    response = _ask(monkeypatch, None, [_hit()], records)
-    assert records[0]["outcome"] == "demo_off"
-    assert response.answer.startswith("Based on professor-approved course knowledge")
+    entailment = {
+        "modelVersion": "gemini-3.5-flash-lite",
+        "candidates": [
+            {"content": {"parts": [{"text": json.dumps({"supports": True})}]}}
+        ],
+        "usageMetadata": {"promptTokenCount": 8, "candidatesTokenCount": 2},
+    }
+    calls = _install_gemini_http(monkeypatch, [_gemini_body(), entailment])
+    with caplog.at_level("WARNING", logger="officehours.answer_check"):
+        records = []
+        response = _ask(monkeypatch, None, [_hit()], records)
+    assert len(calls) == 2
+    assert records[0]["outcome"] == "passed"
+    assert "returns the top value." in response.answer
+    assert SECRET not in caplog.text
 
 
 def test_claude_provider_still_checks_without_the_gemini_ack(monkeypatch):
